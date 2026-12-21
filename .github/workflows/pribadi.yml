@@ -13,6 +13,18 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
+      - name: Ganti nama jadi Rinn MP
+        shell: bash
+        run: |
+          S=shared/src/commonMain/composeResources/values/strings.xml
+          G=androidApp/build.gradle.kts
+          M=desktopApp/src/jvmMain/kotlin/com/metrolist/desktop/Main.kt
+          sed -i -E 's#(name="app_name(_debug)?" translatable="false">)[^<]*<#\1Rinn MP<#' $S
+          sed -i -E 's#applicationId = "[^"]+"#applicationId = "com.rinn.mp"#' $G
+          sed -i -E 's#val appTitle = if \(BuildConfig.DEBUG\) "[^"]*" else "[^"]*"#val appTitle = if (BuildConfig.DEBUG) "Rinn MP Debug" else "Rinn MP"#' $M
+          grep -q '>Rinn MP<' $S
+          grep -q 'com.rinn.mp' $G
+          grep -q 'else "Rinn MP"' $M
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -32,6 +44,18 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
+      - name: Ganti nama jadi Rinn MP
+        shell: bash
+        run: |
+          S=shared/src/commonMain/composeResources/values/strings.xml
+          G=androidApp/build.gradle.kts
+          M=desktopApp/src/jvmMain/kotlin/com/metrolist/desktop/Main.kt
+          sed -i -E 's#(name="app_name(_debug)?" translatable="false">)[^<]*<#\1Rinn MP<#' $S
+          sed -i -E 's#applicationId = "[^"]+"#applicationId = "com.rinn.mp"#' $G
+          sed -i -E 's#val appTitle = if \(BuildConfig.DEBUG\) "[^"]*" else "[^"]*"#val appTitle = if (BuildConfig.DEBUG) "Rinn MP Debug" else "Rinn MP"#' $M
+          grep -q '>Rinn MP<' $S
+          grep -q 'com.rinn.mp' $G
+          grep -q 'else "Rinn MP"' $M
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
