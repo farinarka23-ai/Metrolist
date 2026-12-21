@@ -50,6 +50,9 @@ jobs:
       - name: Build login helper
         working-directory: metro-wv2-helper
         run: dotnet publish metro-wv2-helper.csproj -c Release -r win-x64 --self-contained true -o ../desktopApp/src/desktopMain/resources/windows -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+      - uses: ./.github/actions/desktop-ffmpeg
+        with:
+          platform: windows-x86_64
       - name: Build Windows portable
         shell: bash
         run: ./gradlew :desktopApp:assembleWindowsRelease -Pmetrolist.debug=false --no-daemon --no-configuration-cache
