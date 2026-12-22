@@ -4,6 +4,82 @@ import sys
 from pathlib import Path
 
 NAME, PACKAGE, COLOR = "Rinn MP", "com.rinn.mp", "7C3AED"
+KT_GREETING = r'''package com.metrolist.android.ui.components
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.util.Calendar
+import java.util.TimeZone
+
+@Composable
+fun RinnGreeting() {
+    val context = LocalContext.current
+    val streak = remember { updateRinnStreak(context) }
+    val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
+    val greeting =
+        when (hour) {
+            in 4..10 -> "Selamat pagi"
+            in 11..14 -> "Selamat siang"
+            in 15..17 -> "Selamat sore"
+            else -> "Selamat malam"
+        }
+    val primary = MaterialTheme.colorScheme.primary
+    val tertiary = MaterialTheme.colorScheme.tertiary
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Brush.linearGradient(listOf(primary.copy(alpha = 0.35f), tertiary.copy(alpha = 0.2f))))
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(greeting, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(
+                "Mau dengerin apa hari ini?",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("\uD83D\uDD25", fontSize = 26.sp)
+            Text("$streak hari", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+private fun updateRinnStreak(context: Context): Int {
+    val prefs = context.getSharedPreferences("rinn_streak", Context.MODE_PRIVATE)
+    val now = System.currentTimeMillis()
+    val today = (now + TimeZone.getDefault().getOffset(now)) / 86_400_000L
+    val last = prefs.getLong("last_day", -1L)
+    var streak = prefs.getInt("streak", 0)
+    if (last != today) {
+        streak = if (last == today - 1) streak + 1 else 1
+        prefs.edit().putLong("last_day", today).putInt("streak", streak).apply()
+    }
+    return streak
+}
+'''
 
 
 def sub(path, pattern, repl):
@@ -43,6 +119,44 @@ res = Path("androidApp/src/main/res/drawable")
 for name, xml in (("ic_launcher_foreground", vector), ("ic_launcher_monochrome", vector),
                   ("app_icon_original_background", background)):
     (res / f"{name}.xml").write_text(xml, encoding="utf-8")
+
+
+# Beranda: kartu sapaan + streak harian (Android)
+Path("androidApp/src/main/kotlin/com/metrolist/android/ui/components/RinnGreeting.kt").write_text(
+    KT_GREETING, encoding="utf-8", newline="\n")
+home = Path("androidApp/src/main/kotlin/com/metrolist/android/ui/screens/HomeScreen.kt")
+anchor = "                    else -> {\n                        item {\n                            ChipShelf("
+text = home.read_text(encoding="utf-8")
+if text.count(anchor) != 1:
+    sys.exit("Titik sisip HomeScreen tidak ditemukan")
+text = text.replace(anchor, "                    else -> {\n                        item(key = \"rinn_greeting\") {\n"
+                    "                            com.metrolist.android.ui.components.RinnGreeting()\n                        }\n"
+                    "                        item {\n                            ChipShelf(")
+home.write_text(text, encoding="utf-8", newline="\n")
+
+
+# Preset gaya suara: Slowed / Normal / Nightcore (Android + Windows)
+tp = Path("shared/src/commonMain/kotlin/com/metrolist/shared/ui/components/TempoPitchControls.kt")
+anchor = "    Column(Modifier.verticalScroll(rememberScrollState())) {\n        TempoPitchSlider(\n            label = speedLabel,"
+text = tp.read_text(encoding="utf-8")
+if text.count(anchor) != 1:
+    sys.exit("Titik sisip TempoPitchControls tidak ditemukan")
+chips = (
+    "    Column(Modifier.verticalScroll(rememberScrollState())) {\n"
+    "        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n"
+    "            listOf(\"Slowed\" to 0.85f, \"Normal\" to 1f, \"Nightcore\" to 1.25f).forEach { (name, v) ->\n"
+    "                TextButton(\n"
+    "                    onClick = {\n"
+    "                        if (speedEnabled) applySpeed(v)\n"
+    "                        if (!varispeed) onPitchChange?.invoke(v)\n"
+    "                    },\n"
+    "                    shapes = ButtonDefaults.shapes(),\n"
+    "                ) { Text(name) }\n"
+    "            }\n"
+    "        }\n"
+    "        TempoPitchSlider(\n            label = speedLabel,"
+)
+tp.write_text(text.replace(anchor, chips), encoding="utf-8", newline="\n")
 
 # Ikon Windows (hanya jika Pillow tersedia; dibaca oleh scripts/gen_icons.py)
 if "--desktop" in sys.argv:
