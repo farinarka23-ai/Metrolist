@@ -4,9 +4,130 @@ import sys
 from pathlib import Path
 
 NAME, PACKAGE, COLOR = "Rinn MP", "com.rinn.mp", "7C3AED"
+KT_ISLAND = r'''package com.metrolist.android.playback
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.LinearLayout
+import android.widget.TextView
+
+object RinnIsland {
+    private val handler = Handler(Looper.getMainLooper())
+    private var pill: View? = null
+    private val hideRunnable = Runnable { pill?.let { animateOut(it) } }
+
+    fun canShow(context: Context): Boolean = Settings.canDrawOverlays(context)
+
+    fun show(
+        context: Context,
+        title: String,
+        artist: String,
+    ) {
+        val appContext = context.applicationContext
+        handler.post {
+            if (!canShow(appContext)) return@post
+            val wm = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            removeNow(wm)
+            val d = appContext.resources.displayMetrics.density
+            val view =
+                LinearLayout(appContext).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding((18 * d).toInt(), (10 * d).toInt(), (18 * d).toInt(), (10 * d).toInt())
+                    background =
+                        GradientDrawable().apply {
+                            setColor(0xF2000000.toInt())
+                            cornerRadius = 40 * d
+                        }
+                    addView(
+                        TextView(appContext).apply {
+                            text = "\u266A"
+                            setTextColor(0xFFA78BFA.toInt())
+                            textSize = 18f
+                        },
+                    )
+                    addView(
+                        TextView(appContext).apply {
+                            text = if (artist.isBlank()) title else "$title \u2022 $artist"
+                            setTextColor(Color.WHITE)
+                            textSize = 14f
+                            maxLines = 1
+                            ellipsize = TextUtils.TruncateAt.END
+                            maxWidth = (240 * d).toInt()
+                            setPadding((10 * d).toInt(), 0, 0, 0)
+                        },
+                    )
+                }
+            @Suppress("DEPRECATION")
+            val type =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                } else {
+                    WindowManager.LayoutParams.TYPE_PHONE
+                }
+            val params =
+                WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    type,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                    PixelFormat.TRANSLUCENT,
+                ).apply {
+                    gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    y = (12 * d).toInt()
+                }
+            view.alpha = 0f
+            view.scaleX = 0.6f
+            view.scaleY = 0.6f
+            view.translationY = -40 * d
+            try {
+                wm.addView(view, params)
+            } catch (_: Exception) {
+                return@post
+            }
+            pill = view
+            view.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f).setDuration(300).start()
+            handler.postDelayed(hideRunnable, 3500)
+        }
+    }
+
+    private fun animateOut(view: View) {
+        view.animate().alpha(0f).scaleX(0.6f).scaleY(0.6f).setDuration(220).withEndAction {
+            val wm = view.context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            removeNow(wm)
+        }.start()
+    }
+
+    private fun removeNow(wm: WindowManager) {
+        handler.removeCallbacks(hideRunnable)
+        pill?.let {
+            try {
+                wm.removeViewImmediate(it)
+            } catch (_: Exception) {
+            }
+        }
+        pill = null
+    }
+}
+'''
 KT_GREETING = r'''package com.metrolist.android.ui.components
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import com.metrolist.android.playback.RinnIsland
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,13 +163,18 @@ fun RinnGreeting() {
         }
     val primary = MaterialTheme.colorScheme.primary
     val tertiary = MaterialTheme.colorScheme.tertiary
-    Row(
+    Column(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(Brush.linearGradient(listOf(primary.copy(alpha = 0.35f), tertiary.copy(alpha = 0.2f))))
+                .background(Brush.linearGradient(listOf(primary.copy(alpha = 0.35f), tertiary.copy(alpha = 0.2f)))),
+    ) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -64,6 +190,18 @@ fun RinnGreeting() {
             Text("\uD83D\uDD25", fontSize = 26.sp)
             Text("$streak hari", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
         }
+    }
+    if (!RinnIsland.canShow(context)) {
+        TextButton(
+            onClick = {
+                context.startActivity(
+                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            },
+            modifier = Modifier.padding(start = 8.dp, bottom = 4.dp),
+        ) { Text("Aktifkan Dynamic Island") }
+    }
     }
 }
 
@@ -157,6 +295,38 @@ chips = (
     "        TempoPitchSlider(\n            label = speedLabel,"
 )
 tp.write_text(text.replace(anchor, chips), encoding="utf-8", newline="\n")
+
+
+# Dynamic Island: pil judul lagu saat lagu berganti (Android)
+Path("androidApp/src/main/kotlin/com/metrolist/android/playback/RinnIsland.kt").write_text(
+    KT_ISLAND, encoding="utf-8", newline="\n")
+mf = Path("androidApp/src/main/AndroidManifest.xml")
+mt = mf.read_text(encoding="utf-8")
+perm = '    <uses-permission android:name="android.permission.INTERNET" />\n'
+if mt.count(perm) != 1:
+    sys.exit("Titik sisip manifest tidak ditemukan")
+mf.write_text(mt.replace(perm, perm + '    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />\n'),
+              encoding="utf-8", newline="\n")
+ms = Path("androidApp/src/main/kotlin/com/metrolist/android/playback/MusicService.kt")
+st = ms.read_text(encoding="utf-8")
+hook_anchor = ("        player.addPlayerListener(\n            object : Player.Listener {\n"
+               "                override fun onPositionDiscontinuity(\n                    oldPosition: Player.PositionInfo,\n"
+               "                    newPosition: Player.PositionInfo,\n                    reason: Int,\n                ) {\n"
+               "                    updateWidgetProgressNow()")
+if st.count(hook_anchor) != 1:
+    sys.exit("Titik sisip MusicService tidak ditemukan")
+hook = (
+    "        serviceScope.launch {\n"
+    "            var lastIslandId: String? = null\n"
+    "            player.currentSong.collect { song ->\n"
+    "                if (song != null && song.id != lastIslandId) {\n"
+    "                    lastIslandId = song.id\n"
+    "                    RinnIsland.show(this@MusicService, song.title, song.artists.displayNames())\n"
+    "                }\n"
+    "            }\n"
+    "        }\n"
+)
+ms.write_text(st.replace(hook_anchor, hook + hook_anchor), encoding="utf-8", newline="\n")
 
 # Ikon Windows (hanya jika Pillow tersedia; dibaca oleh scripts/gen_icons.py)
 if "--desktop" in sys.argv:
